@@ -12,15 +12,9 @@
     };
     nix-cachyos-kernel.url = "github:xddxdd/nix-cachyos-kernel/release";
 
-    modulix-daemon = {
-      url = "github:Modulix-OS/modulix-daemon/v1.1.3";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
+    modulix-daemon.url = "github:Modulix-OS/modulix-daemon/v1.1.4";
 
-    gnome-software-plugin = {
-      url = "github:Modulix-OS/gnome-software-plugin/v1.0.1";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
+    gnome-software-plugin.url = "github:Modulix-OS/gnome-software-plugin/v1.0.2";
 
     modulix-core-utils = {
       url = "github:Modulix-OS/modulix-core-utils/v1.1.2";
