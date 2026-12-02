@@ -57,7 +57,6 @@ stdenv.mkDerivation (finalAttrs: {
     gst_all_1.gst-plugins-bad
     gst_all_1.gst-plugins-rs # gtk4paintablesink (sink par défaut)
     gst_all_1.gst-libav
-    gst_all_1.gst-vaapi
   ] ++ lib.optional withClapper clapper;
 
   dontWrapGApps = true;
