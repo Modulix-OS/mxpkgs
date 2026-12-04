@@ -3,7 +3,7 @@
     nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
     nixpkgs.follows = "nixpkgs-unstable";
     home-manager = {
-        url = "github:nix-community/home-manager/release-26.05";
+        url = "github:nix-community/home-manager/release-26.11";
         inputs.nixpkgs.follows = "nixpkgs";
     };
     firefox-addons = {
@@ -12,9 +12,9 @@
     };
     nix-cachyos-kernel.url = "github:xddxdd/nix-cachyos-kernel/release";
 
-    modulix-daemon.url = "github:Modulix-OS/modulix-daemon/v1.1.2";
+    modulix-daemon.url = "github:Modulix-OS/modulix-daemon/v1.1.4";
 
-    gnome-software-plugin.url = "github:Modulix-OS/gnome-software-plugin/v1.0.1";
+    gnome-software-plugin.url = "github:Modulix-OS/gnome-software-plugin/v1.0.2";
 
     modulix-core-utils = {
       url = "github:Modulix-OS/modulix-core-utils/v1.1.2";
