@@ -7,7 +7,8 @@
   ];
 
   security.rtkit.enable = true;
-  security.apparmor.enable = false;
+  security.apparmor.enable = true;
+  security.apparmor.killUnconfinedConfinables = true;
   services.gnome.gnome-keyring.enable = !config.mx.mode.server.enable;
   security.pam.services.login.enableGnomeKeyring = lib.mkMxDefault (!config.mx.mode.server.enable);
 
