@@ -1,13 +1,14 @@
 name: Update Flake Lock
 
-# Daily `nix flake update` committed straight to `testing` once `nix flake check`
-# is green, then `testing` is promoted to `main` through a PR that auto-merges
-# 48h after it was opened. `testing` is the soak branch: it carries the lock bump
-# *and* any other change, and `main` trails it by 48h.
+# Daily `nix flake update` committed to `testing` once `nix flake check` is green,
+# then `testing` is promoted to `main` through a PR, 48h after it was opened.
+# `testing` is the soak branch: it carries the lock bump *and* any other change.
 #
-# Promotion is a fast-forward push, never a squash: a squash would create a commit
-# on `main` that does not exist on `testing`, `main` would stop being an ancestor of
-# `testing`, and every later cycle would abort on the topology gate below.
+# Promotion is a fast-forward push, never a merge or squash: either would create a
+# commit on `main` that does not exist on `testing` and break the topology gate.
+#
+# The bump is committed through `createCommitOnBranch` so GitHub signs it
+# ("Commits must have verified signatures").
 #
 # All git/gh auth uses the fine-grained PAT `FLAKE_BOT_TOKEN`
 # (repo Contents: RW + Pull requests: RW). The PAT's user must be in the
@@ -15,8 +16,7 @@ name: Update Flake Lock
 
 on:
   schedule:
-    # 2am UTC. GitHub cron has no DST handling, so this is 3am Paris in winter
-    # and 4am Paris in summer.
+    # 2am UTC: 3am Paris in winter, 4am in summer.
     - cron: "0 2 * * *"
   workflow_dispatch:
     inputs:
@@ -28,8 +28,6 @@ on:
     branches: [main]
 
 concurrency:
-  # Per-PR for checks; a single shared "maintenance" lane for schedule/dispatch
-  # so promote/update never run concurrently with themselves.
   group: flake-update-${{ github.event.pull_request.number || 'maintenance' }}
   cancel-in-progress: false
 
@@ -39,9 +37,7 @@ env:
   SOAK_HOURS: 48
 
 jobs:
-  # Validation gate: runs on every PR targeting `main`, which in practice is the
-  # bot's `testing` -> `main` promotion PR. Publishes a status check named "check"
-  # that the promote step requires by name.
+  # Publishes the status check "check" that the promote job requires by name.
   check:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
@@ -54,15 +50,11 @@ jobs:
           github_access_token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Validate flake
-        # Must stay a *building* check: `checks.<system>.gnome-shell-app-folder-order-patch`
-        # is what proves the gnome-shell patch in
-        # modulixos/desktop/gnome/patches/ still applies to the bumped nixpkgs.
-        # A `--no-build` run only evaluates, so a patch that stopped applying
-        # would pass the gate and get auto-merged, breaking every rebuild.
+        # Must stay a building check: `--no-build` would let a patch that no
+        # longer applies to the bumped nixpkgs through.
         run: nix flake check
 
-  # Fast-forward `main` onto `testing` once the promotion PR is older than the
-  # soak window and its check is green. Runs first so `update` sees a fresh `main`.
+  # Runs first so `update` sees a fresh `main`.
   promote:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
@@ -77,14 +69,7 @@ jobs:
           fetch-depth: 0
           token: ${{ secrets.FLAKE_BOT_TOKEN }}
 
-      - name: Configure Git
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-
       - name: Fetch both branches
-        # actions/checkout only guarantees the checked-out ref; the gates below
-        # compare remote-tracking refs, so fetch them explicitly.
         run: |
           set -euo pipefail
           git fetch --no-tags origin \
@@ -129,9 +114,7 @@ jobs:
             exit 0
           fi
 
-          # Gate 2: the promotion must be a fast-forward. If `main` is not an
-          # ancestor of `testing`, the branches diverged and a human has to sort
-          # it out -- merging here would silently rewrite the 48h-lead invariant.
+          # Gate 2: the promotion must be a fast-forward.
           if ! git merge-base --is-ancestor "origin/$DST_BRANCH" "origin/$SRC_BRANCH"; then
             echo "origin/$DST_BRANCH is not an ancestor of origin/$SRC_BRANCH: branches diverged."
             echo "Refusing to promote. Reconcile the branches manually."
@@ -145,8 +128,6 @@ jobs:
 
           echo "Fast-forwarding $DST_BRANCH to $SRC_BRANCH (PR #$PR, check=green)"
           git push origin "origin/$SRC_BRANCH:refs/heads/$DST_BRANCH"
-          # GitHub closes the PR as "merged" on its own once the head commits
-          # become reachable from the base branch.
 
   # Bump flake.lock on `testing`, then open the promotion PR if one is due.
   update:
@@ -168,20 +149,16 @@ jobs:
         with:
           github_access_token: ${{ secrets.FLAKE_BOT_TOKEN }}
 
-      - name: Configure Git
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-
       - name: Update flake.lock
         run: nix flake update
 
       - name: Validate the bumped flake
-        # Blocking on purpose: a broken lock must never reach `testing`. Failing
-        # here leaves `testing` untouched and surfaces as a red workflow run.
+        # Blocking on purpose: a broken lock must never reach `testing`.
         run: nix flake check
 
-      - name: Commit the bump to testing
+      - name: Commit the bump to testing (signed by GitHub)
+        env:
+          GH_TOKEN: ${{ secrets.FLAKE_BOT_TOKEN }}
         run: |
           set -euo pipefail
 
@@ -190,21 +167,40 @@ jobs:
             exit 0
           fi
 
-          git add flake.lock
-          git commit -m "chore: update flake.lock"
+          base=$(git rev-parse HEAD)
+          query='mutation($input: CreateCommitOnBranchInput!) {
+            createCommitOnBranch(input: $input) { commit { oid } }
+          }'
 
-          # `testing` is a live branch: never force-push it. Rebase onto whatever
-          # landed while `nix flake check` was running, then retry.
           for attempt in 1 2 3; do
-            if git push origin "HEAD:$SRC_BRANCH"; then
-              echo "Pushed flake.lock bump to $SRC_BRANCH (attempt $attempt)."
+            git fetch --no-tags origin "$SRC_BRANCH"
+            head=$(git rev-parse FETCH_HEAD)
+
+            # The API replaces the whole file: never overwrite a concurrent change.
+            if ! git diff --quiet "$base" "$head" -- flake.nix flake.lock; then
+              echo "flake inputs changed on $SRC_BRANCH; rerun the workflow."
+              exit 1
+            fi
+
+            if base64 -w0 flake.lock | jq -Rs \
+                 --arg query "$query" \
+                 --arg repo "$GITHUB_REPOSITORY" \
+                 --arg branch "$SRC_BRANCH" \
+                 --arg head "$head" \
+                 '{query: $query, variables: {input: {
+                    branch: {repositoryNameWithOwner: $repo, branchName: $branch},
+                    expectedHeadOid: $head,
+                    message: {headline: "chore: update flake.lock"},
+                    fileChanges: {additions: [{path: "flake.lock", contents: .}]}
+                  }}}' \
+                 | gh api graphql --input -; then
+              echo "Committed flake.lock bump to $SRC_BRANCH (attempt $attempt)."
               exit 0
             fi
-            echo "Push rejected on attempt $attempt; rebasing onto origin/$SRC_BRANCH."
-            git pull --rebase origin "$SRC_BRANCH"
+            echo "Commit rejected on attempt $attempt."
           done
 
-          echo "Could not push the flake.lock bump to $SRC_BRANCH after 3 attempts."
+          echo "Could not commit the flake.lock bump after 3 attempts."
           exit 1
 
       - name: Open the promotion PR if one is due
@@ -223,8 +219,6 @@ jobs:
             exit 0
           fi
 
-          # One promotion PR at a time: an open one keeps aging toward its merge
-          # and picks up every later push to `testing` on its own.
           EXISTING=$(gh pr list \
                        --state open \
                        --head "$SRC_BRANCH" \
@@ -243,25 +237,24 @@ jobs:
             --description "Automated pull requests" \
             --color "34d058" || true
 
-          # Built with printf rather than a heredoc: a heredoc terminator cannot
-          # be indented, and an unindented line would close this YAML block scalar.
+          # printf rather than a heredoc: an unindented terminator would close
+          # this YAML block scalar.
           printf '%s\n' \
             "Automated promotion of \`$SRC_BRANCH\` onto \`$DST_BRANCH\`." \
             "" \
             "\`$SRC_BRANCH\` is the soak branch and runs ${SOAK_HOURS}h ahead of \`$DST_BRANCH\`." \
-            "This PR carries everything \`$SRC_BRANCH\` accumulated -- the daily" \
-            "\`flake.lock\` bump and any other change -- and keeps picking up later" \
-            "pushes to \`$SRC_BRANCH\`." \
+            "This PR carries everything \`$SRC_BRANCH\` accumulated and keeps picking up" \
+            "later pushes." \
             "" \
             "It is fast-forwarded onto \`$DST_BRANCH\` ${SOAK_HOURS}h after it was opened," \
-            "provided the \`check\` job is green. Merge it earlier by hand, or re-run the" \
-            "workflow with \`force_promote\`, to promote right away." \
+            "provided the \`check\` job is green. To promote earlier, run the workflow with" \
+            "\`force_promote\`. Do not use the merge button: it breaks the fast-forward." \
             "" \
             "To reject an update:" \
             "" \
-            "- push a revert onto \`$SRC_BRANCH\` -- the PR follows the branch head, so the" \
-            "  revert neutralises the bad change without closing the PR, or" \
-            "- close this PR to cancel the promotion entirely." \
+            "- push a revert onto \`$SRC_BRANCH\`, or" \
+            "- close this PR (a new one is opened on the next run while" \
+            "  \`$SRC_BRANCH\` stays ahead)." \
             > "$RUNNER_TEMP/pr-body.md"
 
           gh pr create \
