@@ -182,6 +182,8 @@ jobs:
         run: nix flake check
 
       - name: Commit the bump to testing
+        env:
+          GH_TOKEN: ${{ secrets.FLAKE_BOT_TOKEN }}
         run: |
           set -euo pipefail
 
@@ -190,21 +192,37 @@ jobs:
             exit 0
           fi
 
-          git add flake.lock
-          git commit -m "chore: update flake.lock"
+          base=$(git rev-parse HEAD)
+          query='mutation($input: CreateCommitOnBranchInput!) {
+            createCommitOnBranch(input: $input) { commit { oid } }
+          }'
 
-          # `testing` is a live branch: never force-push it. Rebase onto whatever
-          # landed while `nix flake check` was running, then retry.
           for attempt in 1 2 3; do
-            if git push origin "HEAD:$SRC_BRANCH"; then
-              echo "Pushed flake.lock bump to $SRC_BRANCH (attempt $attempt)."
+            git fetch --no-tags origin "$SRC_BRANCH"
+            head=$(git rev-parse FETCH_HEAD)
+
+            if ! git diff --quiet "$base" "$head" -- flake.nix flake.lock; then
+              echo "flake inputs changed on $SRC_BRANCH; rerun the workflow."
+              exit 1
+            fi
+
+            if base64 -w0 flake.lock | jq -Rs \
+                 --arg query "$query" \
+                 --arg repo "$GITHUB_REPOSITORY" \
+                 --arg branch "$SRC_BRANCH" \
+                 --arg head "$head" \
+                 '{query: $query, variables: {input: {
+                    branch: {repositoryNameWithOwner: $repo, branchName: $branch},
+                    expectedHeadOid: $head,
+                    message: {headline: "chore: update flake.lock"},
+                    fileChanges: {additions: [{path: "flake.lock", contents: .}]}
+                  }}}' \
+                 | gh api graphql --input -; then
               exit 0
             fi
-            echo "Push rejected on attempt $attempt; rebasing onto origin/$SRC_BRANCH."
-            git pull --rebase origin "$SRC_BRANCH"
+            echo "Commit rejected on attempt $attempt."
           done
 
-          echo "Could not push the flake.lock bump to $SRC_BRANCH after 3 attempts."
           exit 1
 
       - name: Open the promotion PR if one is due
