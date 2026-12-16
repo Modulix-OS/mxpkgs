@@ -122,7 +122,6 @@
         modulix-plymouth-theme = pkgs.callPackage ./pkgs/modulix-plymouth-theme.nix {
           logo = ./assets/modulix-logo.png;
         };
-        gnome-rounded-blur = pkgs.callPackage ./pkgs/gnome-rounded-blur.nix {};
         gnome-shell-extension-hanabi = pkgs.callPackage ./pkgs/hanabi.nix {};
         mx-firefox-search-provider = pkgs.callPackage ./pkgs/mx-firefox-search-provider.nix { };
         patch-runner = import ./pkgs/patch-runner.nix { inherit pkgs; };
