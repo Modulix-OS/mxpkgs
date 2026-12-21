@@ -1,9 +1,9 @@
 {
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
     nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
     home-manager = {
-        url = "github:nix-community/home-manager/release-26.05";
+        url = "github:nix-community/home-manager/release-26.11";
         inputs.nixpkgs.follows = "nixpkgs";
     };
     firefox-addons = {
@@ -12,9 +12,9 @@
     };
     nix-cachyos-kernel.url = "github:xddxdd/nix-cachyos-kernel/release";
 
-    modulix-daemon.url = "github:Modulix-OS/modulix-daemon/v1.1.2";
+    modulix-daemon.url = "github:Modulix-OS/modulix-daemon/v1.1.4";
 
-    gnome-software-plugin.url = "github:Modulix-OS/gnome-software-plugin/v1.0.1";
+    gnome-software-plugin.url = "github:Modulix-OS/gnome-software-plugin/v1.0.2";
 
     modulix-core-utils = {
       url = "github:Modulix-OS/modulix-core-utils/v1.1.2";
@@ -122,7 +122,6 @@
         modulix-plymouth-theme = pkgs.callPackage ./pkgs/modulix-plymouth-theme.nix {
           logo = ./assets/modulix-logo.png;
         };
-        gnome-rounded-blur = pkgs.callPackage ./pkgs/gnome-rounded-blur.nix {};
         gnome-shell-extension-hanabi = pkgs.callPackage ./pkgs/hanabi.nix {};
         mx-firefox-search-provider = pkgs.callPackage ./pkgs/mx-firefox-search-provider.nix { };
         patch-runner = import ./pkgs/patch-runner.nix { inherit pkgs; };

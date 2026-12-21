@@ -5,7 +5,6 @@ let
   hanabi = self.packages.${pkgs.stdenv.hostPlatform.system}.gnome-shell-extension-hanabi;
 
   deEnabled = config.mx.desktop == "gnome";
-  gnome-rounded-blur = pkgs.callPackage ../../../pkgs/gnome-rounded-blur.nix { };
   logoPng = "${config.mx.branding.logo}/share/icons/hicolor/128x128/apps/modulix-logo.png";
   gdmLogoSettings = lib.optionalAttrs config.mx.branding.enable {
     "org/gnome/login-screen" = {
@@ -42,6 +41,26 @@ let
   nixos-background-info = pkgs.emptyDirectory.overrideAttrs (_: {
     name = "nixos-background-info";
   });
+
+  g = lib.gvariant;
+
+  typed = val:
+    if builtins.isInt val then g.mkInt32 val else val;
+
+  dict = attrs:
+    if attrs == { } then
+      g.mkEmptyArray (g.type.dictionaryEntryOf g.type.string g.type.variant)
+    else
+      lib.mapAttrsToList
+        (k: val: g.mkDictionaryEntry k (g.mkVariant (typed val)))
+        attrs;
+
+  v = g.mkVariant;
+
+  effect = type: id: params:
+    v (dict { inherit type id; params = dict params; });
+
+  pipeline = name: effects: v (dict { inherit name effects; });
 in
 {
   options.mx.gnome = {
@@ -55,15 +74,9 @@ in
       default = 1.0;
       description = "GNOME text scaling for GDM";
     };
-    rounded-blur = lib.mkOption {
-      type = lib.types.bool;
-      default = true;
-      description = "gnome-rounded-blur";
-    };
   };
 
   config = lib.mkIf deEnabled {
-    services.desktopManager.gnome.sessionPath = lib.optional cfg.rounded-blur gnome-rounded-blur;
 
     programs.dconf = {
       enable = true;
@@ -129,7 +142,73 @@ in
               click-method = "areas";
               disable-while-typing = true;
             };
-            "org/gnome/shell/extensions/blur-my-shell".settings-version = lib.gvariant.mkInt32 2;
+            "org/gnome/shell/extensions/blur-my-shell" = {
+              pipelines = dict {
+                pipeline_default = pipeline "Default" [
+                  (effect "dual_kawase_blur" "effect_000000000000" {
+                    unscaled_radius = 30;
+                    brightness = 1;
+                  })
+                ];
+
+                pipeline_default_light = pipeline "Default (Light mode)" [
+                  (effect "dual_kawase_blur" "effect_default_light_blur" {
+                    unscaled_radius = 30;
+                    brightness = 1;
+                  })
+                  (effect "color" "effect_default_light_color" {
+                    color = g.mkTuple [ 1.0 1.0 1.0 0.5 ];
+                    blend_mode = 3;
+                  })
+                ];
+
+                pipeline_liquid_glass = pipeline "Liquid Glass" [
+                  (effect "luminosity" "effect_liquid_glass_luminosity" {
+                    saturation_multiplicator = 1.1;
+                  })
+                  (effect "refraction" "effect_liquid_glass_refraction" { tint = 0; })
+                  (effect "noise" "effect_liquid_glass_noise" { noise = 0.1; })
+                ];
+
+                pipeline_vapor_glass = pipeline "Vapor Glass" [
+                  (effect "luminosity" "effect_vapor_glass_luminosity" {
+                    saturation_multiplicator = 1.1;
+                  })
+                  (effect "wave" "effect_vapor_glass_wave" { })
+                  (effect "refraction" "effect_vapor_glass_refraction" { tint = 0; })
+                  (effect "noise" "effect_vapor_glass_noise" { noise = 0.1; })
+                ];
+
+                pipeline_classic_light_background = pipeline "Classic Light Background" [
+                  (effect "dual_kawase_blur" "effect_classic_light_blur" {
+                    unscaled_radius = 30;
+                    brightness = 0.6;
+                  })
+                  (effect "color" "effect_classic_light_color" {
+                    color = g.mkTuple [ 1.0 1.0 1.0 0.25 ];
+                    blend_mode = 17;
+                  })
+                ];
+
+                pipeline_classic_dark_background = pipeline "Classic Dark Background" [
+                  (effect "dual_kawase_blur" "effect_classic_dark_blur" {
+                    unscaled_radius = 30;
+                    brightness = 0.6;
+                  })
+                  (effect "color" "effect_classic_dark_color" {
+                    color = g.mkTuple [ 0.4 0.4 0.4 0.35 ];
+                    blend_mode = 17;
+                  })
+                ];
+              };
+              settings-version = lib.gvariant.mkInt32 10;
+              rounded-blur-notice-dismissed = true;
+            };
+            "org/gnome/shell/extensions/blur-my-shell/appfolder" = {
+              blur-behind-folders = true;
+              pipeline-auto-mode = false;
+              style-dialogs = lib.gvariant.mkInt32 4;
+            };
             "org/gnome/shell/extensions/blur-my-shell/panel".blur = false;
             "org/gnome/shell/extensions/blur-my-shell/dash-to-dock" = {
               blur = true;

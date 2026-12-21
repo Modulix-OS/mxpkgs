@@ -23,7 +23,6 @@ in
           support32Bit = lib.mkMxDefault true;
         };
         pulse.enable = true;
-        jack.enable = true;
 
         # Based on GLF OS configuration
         extraConfig = {

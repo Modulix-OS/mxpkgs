@@ -21,13 +21,13 @@
 
 stdenv.mkDerivation (finalAttrs: {
   pname = "gnome-shell-extension-hanabi";
-  version = "0-unstable-2025-01-01";
+  version = "51-fix";
 
   src = fetchFromGitHub {
-    owner = "jeffshee";
+    owner = "SkySlider";
     repo = "gnome-ext-hanabi";
-    rev = "9374f9790691f70996bfcbe11d51794052c3a436";
-    hash = "sha256-K8l0mlysnhdsvyDTzMbA0vHYJn+t+FZGrHRxzpy93eU=";
+    rev = "120b4a8254e2e17d97061120f6fca3c6850a2462";
+    hash = "sha256-aVoRlpGFxD/HAWZWQm4WTRBmxy/CNo7IHsPZNtcDKIw=";
   };
 
   npmDeps = fetchNpmDeps {
@@ -57,7 +57,6 @@ stdenv.mkDerivation (finalAttrs: {
     gst_all_1.gst-plugins-bad
     gst_all_1.gst-plugins-rs # gtk4paintablesink (sink par défaut)
     gst_all_1.gst-libav
-    gst_all_1.gst-vaapi
   ] ++ lib.optional withClapper clapper;
 
   dontWrapGApps = true;

@@ -41,7 +41,6 @@ in
               geary # email reader
               gnome-characters
               gnome-music
-              gnome-photos
               gnome-tour
               hitori # sudoku game
               iagno # go game
