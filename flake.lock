@@ -55,11 +55,11 @@
       },
       "locked": {
         "dir": "pkgs/firefox-addons",
-        "lastModified": 1798171359,
-        "narHash": "sha256-1RqIe9S60XSzEKCMxwzkfhLmXId6vwdvY7+IDrI4yOs=",
+        "lastModified": 1798257765,
+        "narHash": "sha256-FPDPYDoqLf9dgI4KdF4bC8UxRTcjbvARBmq6Pgyxgkg=",
         "ref": "refs/heads/master",
-        "rev": "eae51043545e96eb41f9bbb9348649ec91515eb3",
-        "revCount": 5117,
+        "rev": "c4da2830742fc9d94310ad306cb169c28056f6ce",
+        "revCount": 5118,
         "type": "git",
         "url": "https://gitlab.com/rycee/nur-expressions.git"
       },
